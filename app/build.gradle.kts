@@ -13,8 +13,8 @@ android {
         applicationId = "com.aldointelligence.kontekscek"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0.0-beta3"
+        versionCode = 5
+        versionName = "2.0.0"
     }
 
     buildFeatures {
