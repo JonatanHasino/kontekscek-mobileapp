@@ -658,18 +658,6 @@ fun CheckScreen(
             }
         }
 
-        if (!state.loading && state.errorMessage == null) {
-            item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = onRunLocal, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Cek cepat dengan lint lokal (offline)", fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-
         state.lastAnalysis?.let { last ->
             item {
                 KonteksCard(onClick = onOpenLastAnalysis) {
