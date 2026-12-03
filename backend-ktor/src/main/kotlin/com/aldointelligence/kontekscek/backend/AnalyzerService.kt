@@ -13,6 +13,7 @@ class AnalyzerService(
     private val allowProFeatures: Boolean = System.getenv("ALLOW_PRO_FEATURES")?.toBooleanStrictOrNull() ?: false,
 ) {
     val providerName: String = provider::class.simpleName ?: "unknown"
+    val proFeaturesEnabled: Boolean = allowProFeatures
     private data class Cached(val at: Long, val response: AnalyzeResponse)
 
     private val lock = Any()

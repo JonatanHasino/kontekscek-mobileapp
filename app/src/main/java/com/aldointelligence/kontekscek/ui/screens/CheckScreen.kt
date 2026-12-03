@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,6 +67,7 @@ import com.aldointelligence.kontekscek.ui.components.HeroCard
 import com.aldointelligence.kontekscek.ui.components.InfoBanner
 import com.aldointelligence.kontekscek.ui.components.KonteksCard
 import com.aldointelligence.kontekscek.ui.components.PrimaryButton
+import com.aldointelligence.kontekscek.ui.components.ProModeDialog
 import com.aldointelligence.kontekscek.ui.components.SecondaryButton
 import com.aldointelligence.kontekscek.ui.components.SectionHeader
 import com.aldointelligence.kontekscek.ui.components.SegmentedControl
@@ -101,6 +103,10 @@ fun CheckScreen(
     onRunLocal: () -> Unit,
     onDismissError: () -> Unit,
     onRetry: () -> Unit,
+    onCancelAnalyze: () -> Unit,
+    onProModeChange: (Boolean) -> Unit,
+    onRefreshServerStatus: () -> Unit,
+    onOpenManual: () -> Unit,
     onConsentAccept: () -> Unit,
     onConsentDecline: () -> Unit,
     onPrivacyConfirm: () -> Unit,
@@ -117,6 +123,8 @@ fun CheckScreen(
     val clipboard = LocalClipboardManager.current
     var clipboardHint by remember { mutableStateOf<String?>(null) }
     var showDeepInfo by remember { mutableStateOf(false) }
+    var showBriefInfo by remember { mutableStateOf(false) }
+    var showProInfo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (state.prompt.isBlank()) {
@@ -157,9 +165,17 @@ fun CheckScreen(
                     lineHeight = 18.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextBadge(label = "Privacy Guard lokal", tone = Tone.SUCCESS)
-                    TextBadge(label = "Lint lokal gratis", tone = Tone.PRIMARY)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = colors.success, modifier = Modifier.size(13.dp))
+                    Text(
+                        "Data sensitif disensor di perangkat sebelum dikirim.",
+                        color = colors.inkMuted,
+                        fontFamily = PlusJakarta,
+                        fontSize = 10.5.sp,
+                    )
                 }
             }
         }
@@ -338,7 +354,17 @@ fun CheckScreen(
         item {
             KonteksCard(contentPadding = PaddingValues(0.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onToggleBrief() }.padding(14.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (state.proActive) {
+                                    onToggleBrief()
+                                } else {
+                                    showBriefInfo = true
+                                }
+                            }
+                            .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -352,20 +378,31 @@ fun CheckScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            "Opsional. Setiap baris jadi persyaratan yang dicek.",
+                            if (state.proActive) {
+                                "Opsional. Setiap baris jadi persyaratan yang dicek."
+                            } else {
+                                when {
+                                    state.serverProFeatures == false -> "Server mode gratis — brief terkunci."
+                                    state.serverProFeatures == null -> "Status server belum terbaca — brief terkunci."
+                                    else -> "Mode Pro dimatikan — brief terkunci."
+                                }
+                            },
                             color = colors.inkMuted,
                             fontFamily = PlusJakarta,
                             fontSize = 11.sp,
                         )
                     }
-                    TextBadge(label = "Pro", tone = Tone.WARNING)
+                    TextBadge(
+                        label = if (state.proActive) "Pro aktif" else "Pro",
+                        tone = if (state.proActive) Tone.SUCCESS else Tone.WARNING,
+                    )
                     Icon(
-                        if (state.showBrief) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        if (state.showBrief && state.proActive) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         contentDescription = null,
                         tint = colors.inkMuted,
                     )
                 }
-                if (state.showBrief) {
+                if (state.showBrief && state.proActive) {
                     HorizontalDivider(color = colors.line)
                     Column(modifier = Modifier.padding(14.dp)) {
                         OutlinedTextField(
@@ -414,15 +451,57 @@ fun CheckScreen(
                     options = listOf(CheckDepth.FAST to "Cek Cepat (gratis)", CheckDepth.DEEP to "Mendalam (Pro)"),
                     selected = state.depth,
                     onSelect = { depth ->
-                        if (depth == CheckDepth.DEEP) {
+                        if (depth == CheckDepth.DEEP && !state.proActive) {
                             showDeepInfo = true
                         } else {
                             onDepthChange(depth)
                         }
                     },
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextBadge(
+                        label =
+                            when {
+                                !state.serverConfigured -> "Lint lokal"
+                                state.proActive -> "Pro aktif"
+                                state.serverProFeatures == false -> "Mode gratis"
+                                state.serverProFeatures == null -> "Cek status…"
+                                else -> "Pro nonaktif"
+                            },
+                        tone =
+                            when {
+                                state.proActive -> Tone.SUCCESS
+                                state.serverProFeatures == false -> Tone.WARNING
+                                state.serverProFeatures == null -> Tone.NEUTRAL
+                                else -> Tone.WARNING
+                            },
+                    )
+                    Text(
+                        when {
+                            !state.serverConfigured -> "Server AI belum diatur."
+                            state.proActive -> "Brief & Cek Mendalam terbuka."
+                            state.serverProFeatures == false -> "Server mode gratis."
+                            state.serverProFeatures == null -> "Status server belum terbaca."
+                            else -> "Mode Pro sedang dimatikan."
+                        },
+                        color = colors.inkMuted,
+                        fontFamily = PlusJakarta,
+                        fontSize = 10.5.sp,
+                        lineHeight = 15.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.serverConfigured) {
+                        TextButton(onClick = { showProInfo = true }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                            Text("Atur", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
                 Text(
-                    "Cek Cepat memakai model ringkas. Cek Mendalam (file/brief + model kuat) direncanakan untuk Pro.",
+                    "Cek Cepat memakai model ringkas. Cek Mendalam (file/brief + model kuat) tersedia saat server mengaktifkan Pro.",
                     color = colors.inkMuted,
                     fontFamily = PlusJakarta,
                     fontSize = 10.5.sp,
@@ -471,6 +550,12 @@ fun CheckScreen(
                     SkeletonBlock(height = 54.dp)
                     Spacer(Modifier.height(6.dp))
                     SkeletonBlock(height = 54.dp)
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(
+                        text = "Batalkan analisis",
+                        onClick = onCancelAnalyze,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -482,13 +567,19 @@ fun CheckScreen(
                         title =
                             when (state.errorCode) {
                                 "QUOTA_EXCEEDED" -> "Kuota habis"
-                                "PRO_REQUIRED" -> "Butuh Pro"
+                                "PRO_REQUIRED" -> "Butuh Mode Pro"
                                 "SCHEMA_TOO_NEW" -> "Perbarui aplikasi"
                                 "INPUT_TOO_LARGE" -> "Teks terlalu panjang"
+                                "CANCELLED" -> "Dibatalkan"
                                 else -> "Belum berhasil"
                             },
                         body = message,
-                        tone = if (state.errorCode == "QUOTA_EXCEEDED") Tone.WARNING else Tone.DANGER,
+                        tone =
+                            when (state.errorCode) {
+                                "QUOTA_EXCEEDED" -> Tone.WARNING
+                                "CANCELLED" -> Tone.NEUTRAL
+                                else -> Tone.DANGER
+                            },
                         actionLabel = "Tutup",
                         onAction = onDismissError,
                     )
@@ -516,6 +607,31 @@ fun CheckScreen(
                         Spacer(Modifier.width(4.dp))
                         Text("Cek cepat dengan lint lokal (offline)", fontSize = 11.sp)
                     }
+                }
+            }
+        }
+
+        item {
+            KonteksCard(onClick = onOpenManual) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Mode Manual",
+                            color = colors.ink,
+                            fontFamily = PlusJakarta,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Checklist, stopwatch, dan PDF jejak. Lokal penuh, tanpa server.",
+                            color = colors.inkMuted,
+                            fontFamily = PlusJakarta,
+                            fontSize = 10.5.sp,
+                        )
+                    }
+                    TextBadge(label = "Lokal", tone = Tone.NEUTRAL)
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.inkMuted)
                 }
             }
         }
@@ -589,10 +705,17 @@ fun CheckScreen(
             containerColor = colors.surface,
             shape = RoundedCornerShape(Dimens.radiusLg),
             icon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = colors.accent) },
-            title = { Text("Cek Mendalam belum aktif", fontFamily = PlusJakarta, fontWeight = FontWeight.Bold) },
+            title = { Text("Cek Mendalam terkunci", fontFamily = PlusJakarta, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Cek Mendalam (model lebih kuat, file/brief, coverage) adalah fitur Pro yang belum tersedia di versi ini. Cek Cepat tetap gratis dan berfungsi.",
+                    when {
+                        state.serverProFeatures == false ->
+                            "Server saat ini berjalan di mode gratis. Untuk demo, nyalakan ALLOW_PRO_FEATURES=true di backend lalu tekan Atur → Cek ulang status."
+                        state.serverProFeatures == null ->
+                            "Status server belum terbaca. Pastikan backend hidup dan URL server benar, lalu tekan Atur → Cek ulang status."
+                        else ->
+                            "Mode Pro sedang dimatikan di perangkat ini. Aktifkan lewat tombol Atur di bagian Kedalaman analisis."
+                    },
                     color = colors.inkSecondary,
                     fontFamily = PlusJakarta,
                     fontSize = 13.sp,
@@ -600,10 +723,69 @@ fun CheckScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = { showDeepInfo = false }, colors = ButtonDefaults.buttonColors(containerColor = colors.primary)) {
-                    Text("Pakai Cek Cepat", fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = {
+                        showDeepInfo = false
+                        showProInfo = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                ) {
+                    Text("Atur Mode Pro", fontWeight = FontWeight.Bold)
                 }
             },
+            dismissButton = {
+                TextButton(onClick = { showDeepInfo = false }) { Text("Pakai Cek Cepat") }
+            },
+        )
+    }
+
+    if (showBriefInfo) {
+        AlertDialog(
+            onDismissRequest = { showBriefInfo = false },
+            containerColor = colors.surface,
+            shape = RoundedCornerShape(Dimens.radiusLg),
+            icon = { Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = colors.accent) },
+            title = { Text("Brief butuh Mode Pro", fontFamily = PlusJakarta, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    when {
+                        state.serverProFeatures == false ->
+                            "Server saat ini berjalan di mode gratis. Untuk demo, nyalakan ALLOW_PRO_FEATURES=true di backend lalu tekan Cek ulang status."
+                        state.serverProFeatures == null ->
+                            "Status server belum terbaca. Pastikan backend hidup dan URL server benar, lalu tekan Cek ulang status."
+                        else ->
+                            "Mode Pro sedang dimatikan di perangkat ini. Aktifkan dulu supaya brief/persyaratan bisa dipakai."
+                    },
+                    color = colors.inkSecondary,
+                    fontFamily = PlusJakarta,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBriefInfo = false
+                        showProInfo = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                ) {
+                    Text("Atur Mode Pro", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBriefInfo = false }) { Text("Tutup") }
+            },
+        )
+    }
+
+    if (showProInfo) {
+        ProModeDialog(
+            serverProFeatures = state.serverProFeatures,
+            proModeEnabled = state.proModeEnabled,
+            onProModeChange = onProModeChange,
+            onRefresh = onRefreshServerStatus,
+            onDismiss = { showProInfo = false },
         )
     }
 }

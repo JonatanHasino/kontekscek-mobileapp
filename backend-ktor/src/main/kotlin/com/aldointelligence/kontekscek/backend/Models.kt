@@ -129,6 +129,7 @@ data class HealthDto(
     val status: String,
     val service: String,
     val provider: String,
+    val proFeatures: Boolean = false,
 )
 
 class AnalysisException(

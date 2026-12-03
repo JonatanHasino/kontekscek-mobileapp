@@ -54,6 +54,7 @@ import com.aldointelligence.kontekscek.data.TextSize
 import com.aldointelligence.kontekscek.data.ThemeMode
 import com.aldointelligence.kontekscek.ui.components.InfoBanner
 import com.aldointelligence.kontekscek.ui.components.KonteksCard
+import com.aldointelligence.kontekscek.ui.components.ProModeDialog
 import com.aldointelligence.kontekscek.ui.components.SegmentedControl
 import com.aldointelligence.kontekscek.ui.components.SettingsRow
 import com.aldointelligence.kontekscek.ui.components.TextBadge
@@ -70,6 +71,11 @@ fun SettingsScreen(
     consentGiven: Boolean,
     totalCards: Int,
     totalLogs: Int,
+    proActive: Boolean,
+    serverProFeatures: Boolean?,
+    proModeEnabled: Boolean,
+    onProModeChange: (Boolean) -> Unit,
+    onRefreshServerStatus: () -> Unit,
     onTheme: (ThemeMode) -> Unit,
     onTextSize: (TextSize) -> Unit,
     onServerUrlChange: (String) -> Unit,
@@ -86,6 +92,7 @@ fun SettingsScreen(
     var confirmPurge by remember { mutableStateOf(false) }
     var confirmWithdraw by remember { mutableStateOf(false) }
     var showServerDialog by remember { mutableStateOf(false) }
+    var showProDialog by remember { mutableStateOf(false) }
     val importLauncher =
         rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
             uri?.let(onImportBackup)
@@ -144,6 +151,26 @@ fun SettingsScreen(
                 fontFamily = PlusJakarta,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
+            )
+        }
+
+        SettingsSection("Mode Pro") {
+            SettingsRow(
+                label = if (proActive) "Mode Pro aktif" else "Mode gratis",
+                description =
+                    when {
+                        proActive -> "Brief/persyaratan & Cek Mendalam terbuka."
+                        serverProFeatures == false -> "Server belum mengaktifkan Pro."
+                        serverProFeatures == null -> "Status server belum terbaca."
+                        else -> "Mode Pro sedang dimatikan di perangkat ini."
+                    },
+                onClick = { showProDialog = true },
+                control = {
+                    TextBadge(
+                        label = if (proActive) "Pro" else "Gratis",
+                        tone = if (proActive) Tone.SUCCESS else Tone.NEUTRAL,
+                    )
+                },
             )
         }
 
@@ -422,6 +449,16 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { confirmPurge = false }) { Text("Batal") }
             },
+        )
+    }
+
+    if (showProDialog) {
+        ProModeDialog(
+            serverProFeatures = serverProFeatures,
+            proModeEnabled = proModeEnabled,
+            onProModeChange = onProModeChange,
+            onRefresh = onRefreshServerStatus,
+            onDismiss = { showProDialog = false },
         )
     }
 }

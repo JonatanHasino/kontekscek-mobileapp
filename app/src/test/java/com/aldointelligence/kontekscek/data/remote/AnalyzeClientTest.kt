@@ -132,6 +132,33 @@ class AnalyzeClientTest {
     }
 
     @Test
+    fun `health membaca status proFeatures`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"status":"OK","provider":"OpenAiCompatibleProvider","proFeatures":true}"""),
+        )
+        val result = runBlocking { client().health() }
+        assertTrue(result is AnalyzeClient.HealthOutcome.Ok)
+        assertTrue((result as AnalyzeClient.HealthOutcome.Ok).proFeatures)
+    }
+
+    @Test
+    fun `health tanpa field proFeatures dianggap gratis`() {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"status":"OK"}"""))
+        val result = runBlocking { client().health() }
+        assertTrue(result is AnalyzeClient.HealthOutcome.Ok)
+        assertEquals(false, (result as AnalyzeClient.HealthOutcome.Ok).proFeatures)
+    }
+
+    @Test
+    fun `health server error memberi Err`() {
+        server.enqueue(MockResponse().setResponseCode(503).setBody("oops"))
+        val result = runBlocking { client().health() }
+        assertTrue(result is AnalyzeClient.HealthOutcome.Err)
+    }
+
+    @Test
     fun `schema version lebih baru tetap dikembalikan untuk dicek viewmodel`() {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"schemaVersion":2}"""))
         val result = runBlocking { client().analyze(request()) }

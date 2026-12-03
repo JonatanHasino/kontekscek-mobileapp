@@ -33,6 +33,12 @@ class AiPreferences(context: Context) {
         preferences.edit().putString(KEY_SERVER_URL, value.trim()).apply()
     }
 
+    fun proModeEnabled(): Boolean = preferences.getBoolean(KEY_PRO_MODE, true)
+
+    fun setProModeEnabled(value: Boolean) {
+        preferences.edit().putBoolean(KEY_PRO_MODE, value).apply()
+    }
+
     fun saveTextHistory(): Boolean = preferences.getBoolean(KEY_SAVE_TEXT, true)
 
     fun setSaveTextHistory(value: Boolean) {
@@ -103,6 +109,7 @@ class AiPreferences(context: Context) {
     private companion object {
         const val PREFERENCES_NAME = "kontekscek_preferences"
         const val KEY_CONSENT = "ai_consent_v1"
+        const val KEY_PRO_MODE = "ai_pro_mode"
         const val KEY_SERVER_URL = "ai_server_url"
         const val KEY_SAVE_TEXT = "ai_save_text"
         const val KEY_DRAFT_PROMPT = "ai_draft_prompt"

@@ -4,6 +4,7 @@ import com.aldointelligence.kontekscek.data.remote.dto.AnalyzeRequest
 import com.aldointelligence.kontekscek.data.remote.dto.AnalyzeResponse
 import com.aldointelligence.kontekscek.data.remote.dto.ApiErrorBody
 import com.aldointelligence.kontekscek.data.remote.dto.ApiJson
+import com.aldointelligence.kontekscek.data.remote.dto.HealthDto
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -37,6 +38,35 @@ class AnalyzeClient(
             val message: String,
             val retryAfterSec: Int? = null,
         ) : Outcome
+    }
+
+    sealed interface HealthOutcome {
+        data class Ok(val proFeatures: Boolean) : HealthOutcome
+
+        data object Err : HealthOutcome
+    }
+
+    suspend fun health(): HealthOutcome {
+        if (base.isBlank()) return HealthOutcome.Err
+        val httpRequest = Request.Builder().url("$base/health").get().build()
+        return try {
+            http.newCall(httpRequest).await().use { response ->
+                if (!response.isSuccessful) {
+                    HealthOutcome.Err
+                } else {
+                    val text = response.body?.string().orEmpty()
+                    runCatching { ApiJson.decodeFromString(HealthDto.serializer(), text) }
+                        .map { HealthOutcome.Ok(it.proFeatures) }
+                        .getOrDefault(HealthOutcome.Err)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            HealthOutcome.Err
+        } catch (e: Exception) {
+            HealthOutcome.Err
+        }
     }
 
     suspend fun analyze(request: AnalyzeRequest, token: String? = null): Outcome {

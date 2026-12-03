@@ -984,7 +984,7 @@ fun NumericText(
 fun KonteksTopBar(
     title: String,
     subtitle: String,
-    statusLabel: String,
+    statusLabel: String? = null,
     statusTone: Tone = Tone.SUCCESS,
     onStatusClick: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
@@ -1027,28 +1027,30 @@ fun KonteksTopBar(
                         fontSize = 11.5.sp,
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = toneBackground(statusTone),
-                    modifier = Modifier.then(
-                        if (onStatusClick != null) Modifier.clickable(onClick = onStatusClick) else Modifier,
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                if (statusLabel != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = toneBackground(statusTone),
+                        modifier = Modifier.then(
+                            if (onStatusClick != null) Modifier.clickable(onClick = onStatusClick) else Modifier,
+                        ),
                     ) {
-                        Box(
-                            modifier = Modifier.size(6.dp).background(toneForeground(statusTone), CircleShape),
-                        )
-                        Text(
-                            text = statusLabel,
-                            color = toneForeground(statusTone),
-                            fontFamily = PlusJakarta,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.size(6.dp).background(toneForeground(statusTone), CircleShape),
+                            )
+                            Text(
+                                text = statusLabel,
+                                color = toneForeground(statusTone),
+                                fontFamily = PlusJakarta,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
                 if (actionIcon != null && onAction != null) {

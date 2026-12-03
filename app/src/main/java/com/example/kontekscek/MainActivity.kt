@@ -13,7 +13,7 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -60,7 +60,7 @@ import java.io.File
 private enum class BottomTab(val label: String, val icon: ImageVector, val inBar: Boolean = true) {
     CHECK("Cek", Icons.Rounded.AutoFixHigh),
     HISTORY("Riwayat", Icons.Rounded.History),
-    MORE("Lainnya", Icons.Rounded.Tune),
+    MORE("Pengaturan", Icons.Rounded.Settings),
     DASHBOARD("Beranda", Icons.Rounded.Home, inBar = false),
     CARDS("Preset", Icons.Rounded.CreditCard, inBar = false),
     VERIFY("Manual", Icons.Rounded.VerifiedUser, inBar = false),
@@ -204,9 +204,6 @@ private fun KonteksCekRoot(
             KonteksTopBar(
                 title = title,
                 subtitle = subtitle,
-                statusLabel = "Privasi",
-                statusTone = Tone.SUCCESS,
-                onStatusClick = { activeTab = BottomTab.MORE },
                 onBack = if (activeTab.inBar) null else ({ activeTab = BottomTab.MORE }),
             )
         },
@@ -276,6 +273,10 @@ private fun KonteksCekRoot(
                             onRunLocal = checkVm::runLocalLintNow,
                             onDismissError = checkVm::dismissError,
                             onRetry = checkVm::retry,
+                            onCancelAnalyze = checkVm::cancelAnalyze,
+                            onProModeChange = checkVm::setProModeEnabled,
+                            onRefreshServerStatus = checkVm::refreshServerCapabilities,
+                            onOpenManual = { activeTab = BottomTab.VERIFY },
                             onConsentAccept = checkVm::giveConsent,
                             onConsentDecline = checkVm::declineConsent,
                             onPrivacyConfirm = checkVm::confirmPrivacyPreviewAndAnalyze,
@@ -333,6 +334,11 @@ private fun KonteksCekRoot(
                         consentGiven = checkState.consentGiven,
                         totalCards = cards.size,
                         totalLogs = logs.size,
+                        proActive = checkState.proActive,
+                        serverProFeatures = checkState.serverProFeatures,
+                        proModeEnabled = checkState.proModeEnabled,
+                        onProModeChange = checkVm::setProModeEnabled,
+                        onRefreshServerStatus = checkVm::refreshServerCapabilities,
                         onTheme = legacyVm::setThemeMode,
                         onTextSize = legacyVm::setTextSize,
                         onServerUrlChange = checkVm::setServerUrl,

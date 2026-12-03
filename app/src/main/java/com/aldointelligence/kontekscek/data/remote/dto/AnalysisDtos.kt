@@ -19,6 +19,14 @@ data class ContextPresetDto(
 )
 
 @Serializable
+data class HealthDto(
+    val status: String = "",
+    val service: String = "",
+    val provider: String = "",
+    val proFeatures: Boolean = false,
+)
+
+@Serializable
 data class AnalyzeRequest(
     val requestId: String,
     val depth: String = "FAST",

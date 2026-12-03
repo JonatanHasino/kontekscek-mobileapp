@@ -61,7 +61,14 @@ fun Application.module(service: AnalyzerService) {
 
     routing {
         get("/health") {
-            call.respond(HealthDto("OK", "KonteksCek Analyse API", service.providerName))
+            call.respond(
+                HealthDto(
+                    status = "OK",
+                    service = "KonteksCek Analyse API",
+                    provider = service.providerName,
+                    proFeatures = service.proFeaturesEnabled,
+                ),
+            )
         }
 
         post("/api/v1/analyze") {

@@ -18,6 +18,7 @@ import com.aldointelligence.kontekscek.domain.model.AnalysisResult
 import com.aldointelligence.kontekscek.domain.model.AnalysisSource
 import com.aldointelligence.kontekscek.domain.model.SUPPORTED_SCHEMA_VERSION
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,7 +66,12 @@ data class CheckUiState(
     val lastAnalysis: LastAnalysis? = null,
     val previousScore: Int? = null,
     val showBrief: Boolean = false,
-)
+    /** null = status server belum diketahui. */
+    val serverProFeatures: Boolean? = null,
+    val proModeEnabled: Boolean = true,
+) {
+    val proActive: Boolean get() = serverProFeatures == true && proModeEnabled
+}
 
 class CheckViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -74,6 +80,8 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<CheckUiState> = _state.asStateFlow()
 
     private var draftJob: Job? = null
+    private var analyzeJob: Job? = null
+    private var healthJob: Job? = null
     private var lastSanitized: SanitizedInput? = null
 
     private data class SanitizedInput(
@@ -94,7 +102,9 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                 saveTextHistory = prefs.saveTextHistory(),
                 consentGiven = prefs.consentGiven(),
                 lastAnalysis = prefs.loadLastAnalysis(),
+                proModeEnabled = prefs.proModeEnabled(),
             )
+        refreshServerCapabilities()
     }
 
     // ===== Input =====
@@ -131,7 +141,35 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     fun clearOutput() = updateOutput("")
 
     fun setDepth(depth: CheckDepth) {
-        _state.value = _state.value.copy(depth = depth)
+        if (depth == CheckDepth.DEEP && !_state.value.proActive) {
+            _state.value =
+                _state.value.failAnalysis(
+                    "PRO_REQUIRED",
+                    "Cek Mendalam butuh Mode Pro. Aktifkan Pro lewat status di layar Cek.",
+                )
+            return
+        }
+        _state.value = _state.value.copy(depth = depth, errorMessage = null, errorCode = null)
+    }
+
+    fun setProModeEnabled(enabled: Boolean) {
+        if (enabled && _state.value.serverProFeatures != true) {
+            _state.value =
+                _state.value.failAnalysis(
+                    "PRO_REQUIRED",
+                    "Server belum mengaktifkan fitur Pro. Cek status server lalu coba lagi.",
+                )
+            return
+        }
+        prefs.setProModeEnabled(enabled)
+        _state.value =
+            _state.value.copy(
+                proModeEnabled = enabled,
+                depth = if (!enabled && _state.value.depth == CheckDepth.DEEP) CheckDepth.FAST else _state.value.depth,
+                showBrief = if (enabled) _state.value.showBrief else false,
+                errorCode = null,
+                errorMessage = null,
+            )
     }
 
     fun setSaveTextHistory(enabled: Boolean) {
@@ -152,8 +190,14 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.copy(
                 serverUrl = effective,
                 serverConfigured = effective.isNotBlank(),
+                serverProFeatures = null,
                 errorMessage = null,
+                errorCode = null,
             )
+        healthJob?.cancel()
+        if (effective.isNotBlank()) {
+            refreshServerCapabilities()
+        }
     }
 
     // ===== Consent =====
@@ -191,6 +235,14 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = state.copy(errorMessage = "Prompt minimal 10 karakter agar bisa dianalisis.")
             return
         }
+        if (!state.proActive && (state.depth == CheckDepth.DEEP || state.brief.isNotBlank())) {
+            _state.value =
+                state.failAnalysis(
+                    "PRO_REQUIRED",
+                    proRequiredMessage(state.depth, state.brief),
+                )
+            return
+        }
         val baseUrl = effectiveServerUrl()
         if (baseUrl.isBlank() || !isOnline()) {
             val reason = if (baseUrl.isBlank()) {
@@ -214,7 +266,16 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startAnalyzeFlow(prompt: String, output: String, brief: String) {
-        val previous = _state.value.result?.score?.overall ?: _state.value.lastAnalysis?.result?.score?.overall
+        val state = _state.value
+        if (!state.proActive && (state.depth == CheckDepth.DEEP || brief.isNotBlank())) {
+            _state.value =
+                state.failAnalysis(
+                    "PRO_REQUIRED",
+                    proRequiredMessage(state.depth, brief),
+                )
+            return
+        }
+        val previous = state.result?.score?.overall ?: state.lastAnalysis?.result?.score?.overall
         _state.value =
             _state.value.copy(
                 loading = true,
@@ -292,8 +353,10 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _state.value = _state.value.copy(loading = true, stage = "Menganalisis prompt…", errorMessage = null)
-        viewModelScope.launch {
-            val client = AnalyzeClient(baseUrl)
+        analyzeJob?.cancel()
+        analyzeJob = viewModelScope.launch {
+            try {
+                val client = AnalyzeClient(baseUrl)
             val request =
                 AnalyzeRequest(
                     requestId = UUID.randomUUID().toString(),
@@ -337,25 +400,30 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
 
                         "RATE_LIMITED" -> {
                             _state.value =
-                                _state.value.copy(
-                                    errorCode = outcome.code,
-                                    errorMessage = "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+                                _state.value.failAnalysis(
+                                    code = outcome.code,
+                                    message = "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
                                 )
                         }
 
                         "PRO_REQUIRED" -> {
                             _state.value =
-                                _state.value.copy(
-                                    errorCode = outcome.code,
-                                    errorMessage = "Fitur ini membutuhkan Pro. Cek Cepat tetap gratis.",
-                                )
+                                _state.value
+                                    .failAnalysis(
+                                        code = outcome.code,
+                                        message =
+                                            outcome.message.ifBlank {
+                                                proRequiredMessage(_state.value.depth, _state.value.brief)
+                                            },
+                                    )
+                                    .copy(serverProFeatures = false, depth = CheckDepth.FAST)
                         }
 
                         "INPUT_TOO_LARGE" -> {
                             _state.value =
-                                _state.value.copy(
-                                    errorCode = outcome.code,
-                                    errorMessage = outcome.message.ifBlank { "Teks terlalu panjang. Potong dulu ya." },
+                                _state.value.failAnalysis(
+                                    code = outcome.code,
+                                    message = outcome.message.ifBlank { "Teks terlalu panjang. Potong dulu ya." },
                                 )
                         }
 
@@ -379,6 +447,11 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.value = _state.value.failAnalysis("UNKNOWN", "Analisis gagal. Coba lagi.")
+            }
         }
     }
 
@@ -388,6 +461,8 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = state.copy(errorMessage = "Prompt minimal 10 karakter.")
             return
         }
+        analyzeJob?.cancel()
+        analyzeJob = null
         runLocalFallback(
             SanitizedInput(state.prompt, state.output, state.brief),
             "Hasil lint lokal di perangkat.",
@@ -427,6 +502,50 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
             requestAnalyze()
         }
     }
+
+    fun cancelAnalyze() {
+        if (!_state.value.loading) return
+        analyzeJob?.cancel()
+        analyzeJob = null
+        _state.value = _state.value.cancelAnalysis()
+    }
+
+    fun refreshServerCapabilities() {
+        val baseUrl = effectiveServerUrl()
+        if (baseUrl.isBlank()) {
+            _state.value = _state.value.copy(serverProFeatures = null)
+            return
+        }
+        healthJob?.cancel()
+        healthJob =
+            viewModelScope.launch {
+                when (val outcome = AnalyzeClient(baseUrl).health()) {
+                    is AnalyzeClient.HealthOutcome.Ok -> {
+                        if (effectiveServerUrl() != baseUrl) return@launch
+                        val pro = outcome.proFeatures
+                        val active = pro && _state.value.proModeEnabled
+                        _state.value =
+                            _state.value.copy(
+                                serverProFeatures = pro,
+                                depth = if (!active && _state.value.depth == CheckDepth.DEEP) CheckDepth.FAST else _state.value.depth,
+                                showBrief = if (active) _state.value.showBrief else false,
+                            )
+                    }
+
+                    AnalyzeClient.HealthOutcome.Err -> {
+                        if (effectiveServerUrl() != baseUrl) return@launch
+                        _state.value = _state.value.copy(serverProFeatures = null)
+                    }
+                }
+            }
+    }
+
+    private fun proRequiredMessage(depth: CheckDepth, brief: String): String =
+        when {
+            depth == CheckDepth.DEEP -> "Cek Mendalam butuh Mode Pro. Aktifkan Pro lewat status di layar Cek."
+            brief.isNotBlank() -> "Brief/persyaratan tugas butuh Mode Pro. Aktifkan Pro lewat status di layar Cek."
+            else -> "Fitur ini butuh Mode Pro. Aktifkan Pro lewat status di layar Cek."
+        }
 
     fun reanalyzeWithAnswers(answers: Map<String, String>) {
         if (answers.isEmpty()) return
@@ -511,6 +630,8 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearAnalysisData() {
         draftJob?.cancel()
+        analyzeJob?.cancel()
+        analyzeJob = null
         prefs.clearAnalysisData()
         _state.value =
             _state.value.copy(
