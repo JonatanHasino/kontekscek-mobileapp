@@ -9,6 +9,7 @@ import io.ktor.server.application.log
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.origin
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.plugins.statuspages.exception
 import io.ktor.server.request.receiveText
@@ -85,7 +86,7 @@ fun Application.module(service: AnalyzerService) {
             val clientKey =
                 call.request.headers["X-Forwarded-For"]?.substringBefore(',').orEmpty().trim()
                     .ifBlank { call.request.headers["X-Real-IP"]?.trim().orEmpty() }
-                    .ifBlank { "local" }
+                    .ifBlank { call.request.origin.remoteHost }
             // Catatan privasi: isi prompt/jawaban tidak pernah ditulis ke log.
             val response = service.analyze(request, clientKey)
             call.respond(response)
