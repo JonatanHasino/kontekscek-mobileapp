@@ -87,6 +87,12 @@ fun ResultScreen(
     var showDimensions by remember(result.score.overall) { mutableStateOf(false) }
     val answers = remember(result.score.overall) { mutableStateMapOf<String, String>() }
     val delta = previousScore?.let { result.score.overall - it }
+    val taskTypeLabel =
+        result.taskType
+            .trim()
+            .replaceFirstChar { it.uppercase() }
+            .takeUnless { it.isBlank() || it.equals("Lainnya", true) || it.equals("Unknown", true) }
+            ?: "Umum"
 
     fun copy(text: String, label: String) {
         if (text.isBlank()) return
@@ -177,17 +183,21 @@ fun ResultScreen(
                             TextBadge(
                                 label =
                                     when (result.confidence) {
-                                        com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.LOW -> "Keyakinan rendah"
-                                        com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.HIGH -> "Keyakinan tinggi"
-                                        else -> "Keyakinan sedang"
+                                        com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.LOW -> "Keyakinan AI: rendah"
+                                        com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.HIGH -> "Keyakinan AI: tinggi"
+                                        else -> "Keyakinan AI: sedang"
                                     },
                                 tone = Tone.NEUTRAL,
                             )
-                            TextBadge(label = result.taskType.replaceFirstChar { it.uppercase() }, tone = Tone.INFO)
+                            TextBadge(label = "Jenis: $taskTypeLabel", tone = Tone.INFO)
                         }
                         result.quota?.let { quota ->
                             Text(
-                                "Sisa kuota hari ini: ${quota.remainingToday}",
+                                if (quota.remainingToday >= 1_000) {
+                                    "Kuota demo: tanpa batas"
+                                } else {
+                                    "Sisa kuota hari ini: ${quota.remainingToday}"
+                                },
                                 color = colors.inkMuted,
                                 fontFamily = IbmPlexMono,
                                 fontSize = 9.5.sp,

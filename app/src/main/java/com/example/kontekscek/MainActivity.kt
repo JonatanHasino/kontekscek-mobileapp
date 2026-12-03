@@ -10,11 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,12 +40,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aldointelligence.kontekscek.ui.components.KonteksTopBar
 import com.aldointelligence.kontekscek.ui.components.Tone
 import com.aldointelligence.kontekscek.ui.screens.CheckScreen
-import com.aldointelligence.kontekscek.ui.screens.ContextCardsScreen
-import com.aldointelligence.kontekscek.ui.screens.DashboardScreen
 import com.aldointelligence.kontekscek.ui.screens.HistoryLogsScreen
 import com.aldointelligence.kontekscek.ui.screens.ResultScreen
 import com.aldointelligence.kontekscek.ui.screens.SettingsScreen
-import com.aldointelligence.kontekscek.ui.screens.VerifySessionScreen
 import com.aldointelligence.kontekscek.ui.theme.KonteksCekTheme
 import com.aldointelligence.kontekscek.ui.theme.LocalKonteksColors
 import com.aldointelligence.kontekscek.ui.theme.PlusJakarta
@@ -61,9 +55,6 @@ private enum class BottomTab(val label: String, val icon: ImageVector, val inBar
     CHECK("Cek", Icons.Rounded.AutoFixHigh),
     HISTORY("Riwayat", Icons.Rounded.History),
     MORE("Pengaturan", Icons.Rounded.Settings),
-    DASHBOARD("Beranda", Icons.Rounded.Home, inBar = false),
-    CARDS("Preset", Icons.Rounded.CreditCard, inBar = false),
-    VERIFY("Manual", Icons.Rounded.VerifiedUser, inBar = false),
 }
 
 class MainActivity : ComponentActivity() {
@@ -163,15 +154,10 @@ private fun KonteksCekRoot(
     onShareText: (String) -> Unit,
 ) {
     val colors = LocalKonteksColors.current
-    val cards by legacyVm.cards.collectAsState()
-    val logs by legacyVm.logs.collectAsState()
-    val metrics by legacyVm.metrics.collectAsState()
-    val session by legacyVm.session.collectAsState()
     val settings by legacyVm.settings.collectAsState()
     val checkState by checkVm.state.collectAsState()
 
     var activeTab by remember { mutableStateOf(BottomTab.CHECK) }
-    var createRequestKey by remember { mutableStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -192,9 +178,6 @@ private fun KonteksCekRoot(
             BottomTab.CHECK -> "KonteksCek" to "Cek & perbaiki prompt-mu"
             BottomTab.HISTORY -> "Riwayat" to "Analisis AI terakhir"
             BottomTab.MORE -> "Pengaturan" to "Akun, privasi, dan data"
-            BottomTab.DASHBOARD -> "Beranda (lama)" to "Statistik verifikasi mode manual"
-            BottomTab.CARDS -> "Preset Konteks" to "${cards.size} kartu tersimpan"
-            BottomTab.VERIFY -> "Mode Manual" to "Lokal penuh • checklist & PDF"
         }
 
     Scaffold(
@@ -303,27 +286,14 @@ private fun KonteksCekRoot(
                             checkVm.openLastAnalysis()
                             activeTab = BottomTab.CHECK
                         },
-                        onEditLog = { log ->
-                            legacyVm.loadLogForEditing(log)
-                            activeTab = BottomTab.VERIFY
-                        },
-                        onExportPdf = { log ->
-                            legacyVm.exportExistingLogPdf(
-                                log,
-                                onPdfReady = { file ->
-                                    onShareFile(file, "application/pdf", "Jejak Verifikasi AI - KonteksCek")
-                                },
-                            )
-                        },
-                        onDeleteLog = legacyVm::deleteLog,
+                        onEditLog = {},
+                        onExportPdf = {},
+                        onDeleteLog = {},
                         onPurgeAll = {
                             legacyVm.purgeAllData()
                             checkVm.clearAnalysisData()
                         },
-                        onReuseLog = { log ->
-                            legacyVm.reuseLogAsNewSession(log)
-                            activeTab = BottomTab.VERIFY
-                        },
+                        onReuseLog = {},
                     )
                 }
 
@@ -356,71 +326,6 @@ private fun KonteksCekRoot(
                     )
                 }
 
-                BottomTab.DASHBOARD -> {
-                    DashboardScreen(
-                        metrics = metrics,
-                        recentLogs = logs,
-                        onStartVerify = {
-                            legacyVm.startNewSessionWithCard(cards.firstOrNull())
-                            activeTab = BottomTab.VERIFY
-                        },
-                        onCreateCard = {
-                            createRequestKey++
-                            activeTab = BottomTab.CARDS
-                        },
-                        onOpenLog = { log ->
-                            legacyVm.loadLogForEditing(log)
-                            activeTab = BottomTab.VERIFY
-                        },
-                        onOpenHistory = { activeTab = BottomTab.HISTORY },
-                        onOpenCards = { activeTab = BottomTab.CARDS },
-                    )
-                }
-
-                BottomTab.CARDS -> {
-                    ContextCardsScreen(
-                        cards = cards,
-                        createRequestKey = createRequestKey,
-                        onSaveCard = legacyVm::saveContextCard,
-                        onDeleteCard = legacyVm::deleteContextCard,
-                        onDuplicateCard = legacyVm::duplicateContextCard,
-                        onUseForVerification = { card ->
-                            legacyVm.startNewSessionWithCard(card)
-                            activeTab = BottomTab.VERIFY
-                        },
-                        onCopiedNotice = { msg ->
-                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                        },
-                        onCreateRequestHandled = { createRequestKey = 0 },
-                    )
-                }
-
-                BottomTab.VERIFY -> {
-                    VerifySessionScreen(
-                        state = session,
-                        availableCards = cards,
-                        onSelectCard = legacyVm::selectCardInSession,
-                        onSelectMode = legacyVm::selectModeInSession,
-                        onOutputChange = legacyVm::updateAiOutput,
-                        onChecklistChange = legacyVm::updateChecklistStatus,
-                        onStagesChange = legacyVm::updateStages,
-                        onToggleTimer = legacyVm::toggleTimer,
-                        onImportPdfUri = legacyVm::importPdfContent,
-                        onSaveAndExportPdf = {
-                            legacyVm.saveVerificationAndExportPdf(
-                                onPdfReady = { file ->
-                                    onShareFile(file, "application/pdf", "Jejak Verifikasi AI - KonteksCek")
-                                },
-                            )
-                        },
-                        onNewSession = legacyVm::startFreshSession,
-                        onResetChecklist = legacyVm::resetChecklist,
-                        onClearOutput = legacyVm::clearAiOutput,
-                        onCopiedNotice = { msg ->
-                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                        },
-                    )
-                }
             }
         }
     }
