@@ -1,11 +1,14 @@
 package com.aldointelligence.kontekscek.data.remote
 
+import android.util.Log
 import com.aldointelligence.kontekscek.data.remote.dto.AnalyzeRequest
 import com.aldointelligence.kontekscek.data.remote.dto.AnalyzeResponse
 import com.aldointelligence.kontekscek.data.remote.dto.ApiErrorBody
 import com.aldointelligence.kontekscek.data.remote.dto.ApiJson
 import com.aldointelligence.kontekscek.data.remote.dto.HealthDto
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
@@ -48,24 +51,26 @@ class AnalyzeClient(
 
     suspend fun health(): HealthOutcome {
         if (base.isBlank()) return HealthOutcome.Err
-        val httpRequest = Request.Builder().url("$base/health").get().build()
-        return try {
-            http.newCall(httpRequest).await().use { response ->
-                if (!response.isSuccessful) {
-                    HealthOutcome.Err
-                } else {
-                    val text = response.body?.string().orEmpty()
-                    runCatching { ApiJson.decodeFromString(HealthDto.serializer(), text) }
-                        .map { HealthOutcome.Ok(it.proFeatures) }
-                        .getOrDefault(HealthOutcome.Err)
+        return withContext(Dispatchers.IO) {
+            val httpRequest = Request.Builder().url("$base/health").get().build()
+            try {
+                http.newCall(httpRequest).await().use { response ->
+                    if (!response.isSuccessful) {
+                        HealthOutcome.Err
+                    } else {
+                        val text = response.body?.string().orEmpty()
+                        runCatching { ApiJson.decodeFromString(HealthDto.serializer(), text) }
+                            .map { HealthOutcome.Ok(it.proFeatures) }
+                            .getOrDefault(HealthOutcome.Err)
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                HealthOutcome.Err
+            } catch (e: Exception) {
+                HealthOutcome.Err
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            HealthOutcome.Err
-        } catch (e: Exception) {
-            HealthOutcome.Err
         }
     }
 
@@ -73,43 +78,47 @@ class AnalyzeClient(
         if (base.isBlank()) {
             return Outcome.Err("NOT_CONFIGURED", "Server AI belum diatur.")
         }
-        val body =
-            ApiJson.encodeToString(AnalyzeRequest.serializer(), request)
-                .toRequestBody("application/json; charset=utf-8".toMediaType())
-        val httpRequest =
-            Request.Builder()
-                .url("$base/api/v1/analyze")
-                .post(body)
-                .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
-                .build()
+        return withContext(Dispatchers.IO) {
+            val body =
+                ApiJson.encodeToString(AnalyzeRequest.serializer(), request)
+                    .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val httpRequest =
+                Request.Builder()
+                    .url("$base/api/v1/analyze")
+                    .post(body)
+                    .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+                    .build()
 
-        return try {
-            http.newCall(httpRequest).await().use { response ->
-                val text = response.body?.string().orEmpty()
-                if (response.isSuccessful) {
-                    runCatching { ApiJson.decodeFromString(AnalyzeResponse.serializer(), text) }
-                        .fold(
-                            onSuccess = { Outcome.Ok(it) },
-                            onFailure = { Outcome.Err("BAD_RESPONSE", "Respons server tidak dikenali.") },
+            try {
+                http.newCall(httpRequest).await().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    if (response.isSuccessful) {
+                        runCatching { ApiJson.decodeFromString(AnalyzeResponse.serializer(), text) }
+                            .fold(
+                                onSuccess = { Outcome.Ok(it) },
+                                onFailure = { Outcome.Err("BAD_RESPONSE", "Respons server tidak dikenali.") },
+                            )
+                    } else {
+                        val error =
+                            runCatching { ApiJson.decodeFromString(ApiErrorBody.serializer(), text).error }
+                                .getOrNull()
+                        Outcome.Err(
+                            code = error?.code ?: "HTTP_${response.code}",
+                            message = error?.message?.ifBlank { "Terjadi kesalahan pada server." }
+                                ?: "Terjadi kesalahan pada server.",
+                            retryAfterSec = error?.retryAfterSec,
                         )
-                } else {
-                    val error =
-                        runCatching { ApiJson.decodeFromString(ApiErrorBody.serializer(), text).error }
-                            .getOrNull()
-                    Outcome.Err(
-                        code = error?.code ?: "HTTP_${response.code}",
-                        message = error?.message?.ifBlank { "Terjadi kesalahan pada server." }
-                            ?: "Terjadi kesalahan pada server.",
-                        retryAfterSec = error?.retryAfterSec,
-                    )
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                runCatching { Log.w("KonteksCekNetwork", "analyze gagal: ${e.javaClass.simpleName}: ${e.message}") }
+                Outcome.Err("NETWORK", "Tidak ada koneksi atau server tidak merespons.")
+            } catch (e: Exception) {
+                runCatching { Log.w("KonteksCekNetwork", "analyze error: ${e.javaClass.simpleName}: ${e.message}") }
+                Outcome.Err("UNKNOWN", "Gagal menghubungi server.")
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            Outcome.Err("NETWORK", "Tidak ada koneksi atau server tidak merespons.")
-        } catch (e: Exception) {
-            Outcome.Err("UNKNOWN", "Gagal menghubungi server.")
         }
     }
 }

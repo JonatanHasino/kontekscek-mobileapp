@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -86,7 +87,7 @@ fun ResultScreen(
     val clipboard = LocalClipboardManager.current
     var showDimensions by remember(result.score.overall) { mutableStateOf(false) }
     val answers = remember(result.score.overall) { mutableStateMapOf<String, String>() }
-    val delta = previousScore?.let { result.score.overall - it }
+    val delta = previousScore?.let { result.score.overall - it }?.takeIf { it != 0 }
     val taskTypeLabel =
         result.taskType
             .trim()
@@ -101,7 +102,7 @@ fun ResultScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(colors.canvas),
+        modifier = Modifier.fillMaxSize().background(colors.canvas).statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -166,7 +167,7 @@ fun ResultScreen(
                         )
                         delta?.let {
                             TextBadge(
-                                label = if (it >= 0) "Naik +$it dari cek sebelumnya" else "Turun $it dari cek sebelumnya",
+                                label = if (it > 0) "Naik +$it dari cek sebelumnya" else "Turun ${-it} dari cek sebelumnya",
                                 tone = if (it >= 0) Tone.SUCCESS else Tone.DANGER,
                             )
                         }
@@ -179,31 +180,36 @@ fun ResultScreen(
                                 lineHeight = 15.sp,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            TextBadge(
-                                label =
-                                    when (result.confidence) {
-                                        com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.LOW -> "Keyakinan AI: rendah"
-                                        com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.HIGH -> "Keyakinan AI: tinggi"
-                                        else -> "Keyakinan AI: sedang"
-                                    },
-                                tone = Tone.NEUTRAL,
-                            )
-                            TextBadge(label = "Jenis: $taskTypeLabel", tone = Tone.INFO)
-                        }
-                        result.quota?.let { quota ->
-                            Text(
-                                if (quota.remainingToday >= 1_000) {
-                                    "Kuota demo: tanpa batas"
-                                } else {
-                                    "Sisa kuota hari ini: ${quota.remainingToday}"
-                                },
-                                color = colors.inkMuted,
-                                fontFamily = IbmPlexMono,
-                                fontSize = 9.5.sp,
-                            )
-                        }
                     }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextBadge(
+                        label =
+                            when (result.confidence) {
+                                com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.LOW -> "Keyakinan AI: rendah"
+                                com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.HIGH -> "Keyakinan AI: tinggi"
+                                else -> "Keyakinan AI: sedang"
+                            },
+                        tone = Tone.NEUTRAL,
+                    )
+                    TextBadge(label = "Jenis: $taskTypeLabel", tone = Tone.INFO)
+                }
+                result.quota?.let { quota ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (quota.remainingToday >= 1_000) {
+                            "Kuota demo: tanpa batas"
+                        } else {
+                            "Sisa kuota hari ini: ${quota.remainingToday}"
+                        },
+                        color = colors.inkMuted,
+                        fontFamily = IbmPlexMono,
+                        fontSize = 9.5.sp,
+                    )
                 }
                 TextButton(onClick = { showDimensions = !showDimensions }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                     Icon(

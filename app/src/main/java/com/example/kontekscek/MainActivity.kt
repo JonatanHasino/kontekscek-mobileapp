@@ -179,16 +179,19 @@ private fun KonteksCekRoot(
             BottomTab.HISTORY -> "Riwayat" to "Analisis AI terakhir"
             BottomTab.MORE -> "Pengaturan" to "Akun, privasi, dan data"
         }
+    val showTopBar = !(activeTab == BottomTab.CHECK && checkState.result != null)
 
     Scaffold(
         containerColor = colors.canvas,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            KonteksTopBar(
-                title = title,
-                subtitle = subtitle,
-                onBack = if (activeTab.inBar) null else ({ activeTab = BottomTab.MORE }),
-            )
+            if (showTopBar) {
+                KonteksTopBar(
+                    title = title,
+                    subtitle = subtitle,
+                    onBack = if (activeTab.inBar) null else ({ activeTab = BottomTab.MORE }),
+                )
+            }
         },
         bottomBar = {
             if (activeTab.inBar) {
