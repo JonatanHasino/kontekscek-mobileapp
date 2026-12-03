@@ -64,9 +64,10 @@ fun HistoryLogsScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+        if (logs.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Cari judul, catatan tahap, atau kesimpulan…", fontSize = 13.sp) },
@@ -82,6 +83,12 @@ fun HistoryLogsScreen(
                     shape = RoundedCornerShape(Dimens.radiusSm),
                     colors = konteksFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Filter di bawah hanya untuk arsip Mode Manual lama.",
+                    color = colors.inkMuted,
+                    fontFamily = PlusJakarta,
+                    fontSize = 10.5.sp,
                 )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -103,6 +110,7 @@ fun HistoryLogsScreen(
                     }
                 }
             }
+        }
         }
 
         if (logs.isNotEmpty()) {
@@ -202,10 +210,10 @@ fun HistoryLogsScreen(
                 KonteksCard {
                     EmptyState(
                         icon = if (logs.isEmpty()) Icons.Rounded.History else Icons.Rounded.SearchOff,
-                        title = if (logs.isEmpty()) "Belum ada arsip jejak lama" else "Jejak tidak ditemukan",
+                        title = if (logs.isEmpty()) "Belum ada analisis AI" else "Jejak tidak ditemukan",
                         body =
                             if (logs.isEmpty()) {
-                                "Arsip ini menyimpan sesi Mode Manual lama. Hasil Cek AI terbaru tampil di atas."
+                                "Hasil analisis AI terakhir akan tampil di sini setelah kamu menjalankan Cek."
                             } else {
                                 "Coba kata kunci lain atau reset filter mode."
                             },

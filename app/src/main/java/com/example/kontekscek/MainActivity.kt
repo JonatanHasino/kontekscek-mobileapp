@@ -190,7 +190,7 @@ private fun KonteksCekRoot(
     val (title, subtitle) =
         when (activeTab) {
             BottomTab.CHECK -> "KonteksCek" to "Cek & perbaiki prompt-mu"
-            BottomTab.HISTORY -> "Riwayat" to "Analisis terakhir & arsip jejak lama"
+            BottomTab.HISTORY -> "Riwayat" to "Analisis AI terakhir"
             BottomTab.MORE -> "Pengaturan" to "Akun, privasi, dan data"
             BottomTab.DASHBOARD -> "Beranda (lama)" to "Statistik verifikasi mode manual"
             BottomTab.CARDS -> "Preset Konteks" to "${cards.size} kartu tersimpan"
@@ -268,6 +268,7 @@ private fun KonteksCekRoot(
                             onClearPrompt = checkVm::clearPrompt,
                             onClearOutput = checkVm::clearOutput,
                             onSaveTextChange = checkVm::setSaveTextHistory,
+                            onContextChange = checkVm::setContext,
                             onDepthChange = checkVm::setDepth,
                             onAnalyze = checkVm::requestAnalyze,
                             onRunLocal = checkVm::runLocalLintNow,
@@ -276,7 +277,6 @@ private fun KonteksCekRoot(
                             onCancelAnalyze = checkVm::cancelAnalyze,
                             onProModeChange = checkVm::setProModeEnabled,
                             onRefreshServerStatus = checkVm::refreshServerCapabilities,
-                            onOpenManual = { activeTab = BottomTab.VERIFY },
                             onConsentAccept = checkVm::giveConsent,
                             onConsentDecline = checkVm::declineConsent,
                             onPrivacyConfirm = checkVm::confirmPrivacyPreviewAndAnalyze,
@@ -297,7 +297,7 @@ private fun KonteksCekRoot(
 
                 BottomTab.HISTORY -> {
                     HistoryLogsScreen(
-                        logs = logs,
+                        logs = emptyList(),
                         lastAnalysis = checkState.lastAnalysis,
                         onOpenLastAnalysis = {
                             checkVm.openLastAnalysis()
@@ -331,9 +331,8 @@ private fun KonteksCekRoot(
                     SettingsScreen(
                         settings = settings,
                         serverUrl = checkState.serverUrl,
+                        serverReachable = checkState.serverReachable,
                         consentGiven = checkState.consentGiven,
-                        totalCards = cards.size,
-                        totalLogs = logs.size,
                         proActive = checkState.proActive,
                         serverProFeatures = checkState.serverProFeatures,
                         proModeEnabled = checkState.proModeEnabled,
@@ -343,10 +342,6 @@ private fun KonteksCekRoot(
                         onTextSize = legacyVm::setTextSize,
                         onServerUrlChange = checkVm::setServerUrl,
                         onWithdrawConsent = checkVm::withdrawConsent,
-                        onOpenManual = { activeTab = BottomTab.VERIFY },
-                        onOpenCards = { activeTab = BottomTab.CARDS },
-                        onOpenDashboard = { activeTab = BottomTab.DASHBOARD },
-                        onOpenLegacyHistory = { activeTab = BottomTab.HISTORY },
                         onExportBackup = {
                             legacyVm.exportBackup { file ->
                                 onShareFile(file, "application/json", "Cadangan Data KonteksCek")

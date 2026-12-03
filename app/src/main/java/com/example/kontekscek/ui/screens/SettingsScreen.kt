@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aldointelligence.kontekscek.BuildConfig
 import com.aldointelligence.kontekscek.data.KonteksSettings
 import com.aldointelligence.kontekscek.data.TextSize
 import com.aldointelligence.kontekscek.data.ThemeMode
@@ -68,9 +69,8 @@ import com.aldointelligence.kontekscek.ui.theme.PlusJakarta
 fun SettingsScreen(
     settings: KonteksSettings,
     serverUrl: String,
+    serverReachable: Boolean?,
     consentGiven: Boolean,
-    totalCards: Int,
-    totalLogs: Int,
     proActive: Boolean,
     serverProFeatures: Boolean?,
     proModeEnabled: Boolean,
@@ -80,10 +80,6 @@ fun SettingsScreen(
     onTextSize: (TextSize) -> Unit,
     onServerUrlChange: (String) -> Unit,
     onWithdrawConsent: () -> Unit,
-    onOpenManual: () -> Unit,
-    onOpenCards: () -> Unit,
-    onOpenDashboard: () -> Unit,
-    onOpenLegacyHistory: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: (Uri) -> Unit,
     onPurgeAll: () -> Unit,
@@ -140,13 +136,11 @@ fun SettingsScreen(
             HorizontalDivider(color = colors.line)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextBadge(label = "$totalCards preset", tone = Tone.PRIMARY)
-                TextBadge(label = "$totalLogs arsip", tone = Tone.INFO)
-                TextBadge(label = "v2.0.0-beta3", tone = Tone.NEUTRAL)
+                TextBadge(label = "v${BuildConfig.VERSION_NAME}", tone = Tone.NEUTRAL)
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Cek AI mengirim teks yang sudah disensor ke server untuk dianalisis. Server tidak menyimpan isinya. Mode Manual dan riwayat tetap di perangkat.",
+                "Cek AI mengirim teks yang sudah disensor ke server untuk dianalisis. Server tidak menyimpan isinya. Riwayat analisis terakhir tetap di perangkat.",
                 color = colors.inkSecondary,
                 fontFamily = PlusJakarta,
                 fontSize = 11.sp,
@@ -199,9 +193,35 @@ fun SettingsScreen(
         SettingsSection("Cek AI & privasi") {
             SettingsRow(
                 label = "Server analisis",
-                description = serverUrl.ifBlank { "Belum diatur — memakai lint lokal" },
+                description =
+                    when {
+                        serverUrl.isBlank() -> "Belum diatur — memakai lint lokal"
+                        serverReachable == true -> "$serverUrl — terhubung"
+                        serverReachable == false -> "$serverUrl — tidak terhubung"
+                        else -> "$serverUrl — cek koneksi…"
+                    },
                 onClick = { showServerDialog = true },
-                control = { Icon(Icons.Rounded.Settings, contentDescription = null, tint = colors.primary) },
+                control = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextBadge(
+                            label =
+                                when {
+                                    serverUrl.isBlank() -> "Lokal"
+                                    serverReachable == true -> "AI"
+                                    serverReachable == false -> "Offline"
+                                    else -> "Cek"
+                                },
+                            tone =
+                                when {
+                                    serverUrl.isBlank() -> Tone.NEUTRAL
+                                    serverReachable == true -> Tone.SUCCESS
+                                    serverReachable == false -> Tone.WARNING
+                                    else -> Tone.INFO
+                                },
+                        )
+                        Icon(Icons.Rounded.Settings, contentDescription = null, tint = colors.primary)
+                    }
+                },
             )
             HorizontalDivider(color = colors.line)
             SettingsRow(
@@ -240,36 +260,6 @@ fun SettingsScreen(
             tone = Tone.SUCCESS,
             icon = Icons.Rounded.Lock,
         )
-
-        SettingsSection("Mode & data lama") {
-            SettingsRow(
-                label = "Mode Manual (lokal penuh)",
-                description = "Checklist, stopwatch, dan PDF jejak 100% di perangkat.",
-                onClick = onOpenManual,
-                control = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = colors.primary) },
-            )
-            HorizontalDivider(color = colors.line)
-            SettingsRow(
-                label = "Preset Konteks",
-                description = "$totalCards kartu konteks untuk brief & data terlarang.",
-                onClick = onOpenCards,
-                control = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.inkMuted) },
-            )
-            HorizontalDivider(color = colors.line)
-            SettingsRow(
-                label = "Beranda & statistik lama",
-                description = "Dashboard jejak verifikasi mode manual.",
-                onClick = onOpenDashboard,
-                control = { Icon(Icons.Rounded.SpaceDashboard, contentDescription = null, tint = colors.inkMuted) },
-            )
-            HorizontalDivider(color = colors.line)
-            SettingsRow(
-                label = "Arsip jejak lama",
-                description = "$totalLogs sesi manual tersimpan.",
-                onClick = onOpenLegacyHistory,
-                control = { Icon(Icons.Rounded.History, contentDescription = null, tint = colors.inkMuted) },
-            )
-        }
 
         SettingsSection("Data & cadangan") {
             SettingsRow(
@@ -363,11 +353,20 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Kosongkan untuk mode lint lokal (tanpa server).",
+                        "Kosongkan untuk memakai server bawaan APK. Kalau APK tidak punya server bawaan, app memakai lint lokal.",
                         color = colors.inkMuted,
                         fontFamily = PlusJakarta,
                         fontSize = 10.5.sp,
                     )
+                    TextButton(
+                        onClick = {
+                            draft = ""
+                            onServerUrlChange("")
+                            showServerDialog = false
+                        },
+                    ) {
+                        Text("Pakai server bawaan")
+                    }
                 }
             },
             confirmButton = {

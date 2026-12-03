@@ -101,7 +101,9 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Jangan publish APK tanpa URL backend. Untuk demo AWS, release dibuat manual
+    # dengan APK yang sudah memiliki API_BASE_URL tertanam.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.KONTEKSCEK_API_BASE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -33,6 +33,12 @@ class AiPreferences(context: Context) {
         preferences.edit().putString(KEY_SERVER_URL, value.trim()).apply()
     }
 
+    fun contextMode(): String = preferences.getString(KEY_CONTEXT_MODE, "KULIAH").orEmpty()
+
+    fun setContextMode(value: String) {
+        preferences.edit().putString(KEY_CONTEXT_MODE, value).apply()
+    }
+
     fun proModeEnabled(): Boolean = preferences.getBoolean(KEY_PRO_MODE, true)
 
     fun setProModeEnabled(value: Boolean) {
@@ -110,6 +116,7 @@ class AiPreferences(context: Context) {
         const val PREFERENCES_NAME = "kontekscek_preferences"
         const val KEY_CONSENT = "ai_consent_v1"
         const val KEY_PRO_MODE = "ai_pro_mode"
+        const val KEY_CONTEXT_MODE = "ai_context_mode"
         const val KEY_SERVER_URL = "ai_server_url"
         const val KEY_SAVE_TEXT = "ai_save_text"
         const val KEY_DRAFT_PROMPT = "ai_draft_prompt"

@@ -10,6 +10,7 @@ import com.aldointelligence.kontekscek.data.AiPreferences
 import com.aldointelligence.kontekscek.data.LastAnalysis
 import com.aldointelligence.kontekscek.data.remote.AnalyzeClient
 import com.aldointelligence.kontekscek.data.remote.dto.AnalyzeRequest
+import com.aldointelligence.kontekscek.data.remote.dto.ContextPresetDto
 import com.aldointelligence.kontekscek.data.remote.mapper.toDomain
 import com.aldointelligence.kontekscek.domain.guard.PrivacyGuard
 import com.aldointelligence.kontekscek.domain.input.ChatExportParser
@@ -29,6 +30,32 @@ import kotlinx.coroutines.launch
 enum class CheckDepth(val label: String) {
     FAST("Cepat"),
     DEEP("Mendalam"),
+}
+
+enum class CheckContext(
+    val label: String,
+    val description: String,
+    val objective: String,
+    val audience: String,
+) {
+    KULIAH(
+        "Kuliah",
+        "Tugas akademik, makalah, riset, dan sitasi.",
+        "Tugas akademik; utamakan argumen, struktur, dan sumber yang bisa diverifikasi.",
+        "Dosen atau pembaca akademik.",
+    ),
+    KERJA(
+        "Kerja",
+        "Laporan kantor, SOP, kode, dan komunikasi profesional.",
+        "Pekerjaan profesional; utamakan akurasi, kejelasan, dan kepatuhan SOP.",
+        "Atasan, tim, atau pemangku kepentingan internal.",
+    ),
+    KLIEN(
+        "Klien",
+        "Brief proyek, desain, konten, dan kerahasiaan klien.",
+        "Proyek klien; utamakan kesesuaian brief, kualitas deliverable, dan kerahasiaan.",
+        "Klien atau pengguna akhir.",
+    ),
 }
 
 data class CheckPrivacyPreview(
@@ -51,6 +78,7 @@ data class CheckUiState(
     val output: String = "",
     val brief: String = "",
     val depth: CheckDepth = CheckDepth.FAST,
+    val context: CheckContext = CheckContext.KULIAH,
     val loading: Boolean = false,
     val stage: String = "",
     val result: AnalysisResult? = null,
@@ -61,6 +89,8 @@ data class CheckUiState(
     val pendingShared: SharedInput? = null,
     val serverUrl: String = "",
     val serverConfigured: Boolean = false,
+    /** null = belum dicek; false = health check gagal. */
+    val serverReachable: Boolean? = null,
     val saveTextHistory: Boolean = true,
     val consentGiven: Boolean = false,
     val lastAnalysis: LastAnalysis? = null,
@@ -103,6 +133,9 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                 consentGiven = prefs.consentGiven(),
                 lastAnalysis = prefs.loadLastAnalysis(),
                 proModeEnabled = prefs.proModeEnabled(),
+                context =
+                    runCatching { CheckContext.valueOf(prefs.contextMode()) }
+                        .getOrDefault(CheckContext.KULIAH),
             )
         refreshServerCapabilities()
     }
@@ -139,6 +172,11 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     fun clearPrompt() = updatePrompt("")
 
     fun clearOutput() = updateOutput("")
+
+    fun setContext(context: CheckContext) {
+        prefs.setContextMode(context.name)
+        _state.value = _state.value.copy(context = context)
+    }
 
     fun setDepth(depth: CheckDepth) {
         if (depth == CheckDepth.DEEP && !_state.value.proActive) {
@@ -190,6 +228,7 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.copy(
                 serverUrl = effective,
                 serverConfigured = effective.isNotBlank(),
+                serverReachable = null,
                 serverProFeatures = null,
                 errorMessage = null,
                 errorCode = null,
@@ -364,6 +403,11 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                     prompt = input.prompt,
                     output = input.output.ifBlank { null },
                     brief = input.brief.ifBlank { null },
+                    contextPreset =
+                        ContextPresetDto(
+                            objective = _state.value.context.objective,
+                            audience = _state.value.context.audience,
+                        ),
                     clientVersion = BuildConfig.VERSION_NAME,
                 )
             when (val outcome = client.analyze(request)) {
@@ -374,11 +418,13 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                             _state.value.copy(
                                 loading = false,
                                 stage = "",
+                                serverReachable = true,
                                 errorCode = "SCHEMA_TOO_NEW",
                                 errorMessage = "Server memakai format lebih baru. Perbarui aplikasi KonteksCek.",
                             )
                         return@launch
                     }
+                    _state.value = _state.value.copy(serverReachable = true)
                     val domain = response.toDomain()
                     finishWithResult(input, domain)
                 }
@@ -392,6 +438,7 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                                 } ?: ""
                             _state.value =
                                 _state.value.copy(
+                                    serverReachable = true,
                                     errorCode = outcome.code,
                                     errorMessage = "Kuota Cek Cepat hari ini habis.$reset",
                                 )
@@ -400,10 +447,12 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
 
                         "RATE_LIMITED" -> {
                             _state.value =
-                                _state.value.failAnalysis(
-                                    code = outcome.code,
-                                    message = "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
-                                )
+                                _state.value
+                                    .failAnalysis(
+                                        code = outcome.code,
+                                        message = "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
+                                    )
+                                    .copy(serverReachable = true)
                         }
 
                         "PRO_REQUIRED" -> {
@@ -416,29 +465,43 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                                                 proRequiredMessage(_state.value.depth, _state.value.brief)
                                             },
                                     )
-                                    .copy(serverProFeatures = false, depth = CheckDepth.FAST)
+                                    .copy(serverReachable = true, serverProFeatures = false, depth = CheckDepth.FAST)
                         }
 
                         "INPUT_TOO_LARGE" -> {
                             _state.value =
-                                _state.value.failAnalysis(
-                                    code = outcome.code,
-                                    message = outcome.message.ifBlank { "Teks terlalu panjang. Potong dulu ya." },
-                                )
+                                _state.value
+                                    .failAnalysis(
+                                        code = outcome.code,
+                                        message = outcome.message.ifBlank { "Teks terlalu panjang. Potong dulu ya." },
+                                    )
+                                    .copy(serverReachable = true)
                         }
 
-                        "NETWORK", "PROVIDER_UNAVAILABLE", "ANALYSIS_FAILED", "BAD_RESPONSE" -> {
+                        "NETWORK" -> {
                             _state.value =
                                 _state.value.copy(
+                                    serverReachable = false,
                                     errorCode = outcome.code,
                                     errorMessage = outcome.message,
                                 )
                             runLocalFallback(input, "Server belum bisa dihubungi. Ini hasil lint lokal.")
                         }
 
+                        "PROVIDER_UNAVAILABLE", "ANALYSIS_FAILED", "BAD_RESPONSE" -> {
+                            _state.value =
+                                _state.value.copy(
+                                    serverReachable = true,
+                                    errorCode = outcome.code,
+                                    errorMessage = outcome.message,
+                                )
+                            runLocalFallback(input, "Analisis AI gagal. Ini hasil lint lokal.")
+                        }
+
                         else -> {
                             _state.value =
                                 _state.value.copy(
+                                    serverReachable = true,
                                     errorCode = outcome.code,
                                     errorMessage = outcome.message.ifBlank { "Terjadi kesalahan." },
                                 )
@@ -513,7 +576,7 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshServerCapabilities() {
         val baseUrl = effectiveServerUrl()
         if (baseUrl.isBlank()) {
-            _state.value = _state.value.copy(serverProFeatures = null)
+            _state.value = _state.value.copy(serverReachable = null, serverProFeatures = null)
             return
         }
         healthJob?.cancel()
@@ -526,6 +589,7 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                         val active = pro && _state.value.proModeEnabled
                         _state.value =
                             _state.value.copy(
+                                serverReachable = true,
                                 serverProFeatures = pro,
                                 depth = if (!active && _state.value.depth == CheckDepth.DEEP) CheckDepth.FAST else _state.value.depth,
                                 showBrief = if (active) _state.value.showBrief else false,
@@ -534,7 +598,7 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
 
                     AnalyzeClient.HealthOutcome.Err -> {
                         if (effectiveServerUrl() != baseUrl) return@launch
-                        _state.value = _state.value.copy(serverProFeatures = null)
+                        _state.value = _state.value.copy(serverReachable = false, serverProFeatures = null)
                     }
                 }
             }

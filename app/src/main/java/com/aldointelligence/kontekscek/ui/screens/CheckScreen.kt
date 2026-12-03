@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -80,6 +79,7 @@ import com.aldointelligence.kontekscek.ui.theme.Dimens
 import com.aldointelligence.kontekscek.ui.theme.IbmPlexMono
 import com.aldointelligence.kontekscek.ui.theme.LocalKonteksColors
 import com.aldointelligence.kontekscek.ui.theme.PlusJakarta
+import com.aldointelligence.kontekscek.ui.viewmodel.CheckContext
 import com.aldointelligence.kontekscek.ui.viewmodel.CheckDepth
 import com.aldointelligence.kontekscek.ui.viewmodel.CheckPrivacyPreview
 import com.aldointelligence.kontekscek.ui.viewmodel.CheckUiState
@@ -98,6 +98,7 @@ fun CheckScreen(
     onClearPrompt: () -> Unit,
     onClearOutput: () -> Unit,
     onSaveTextChange: (Boolean) -> Unit,
+    onContextChange: (CheckContext) -> Unit,
     onDepthChange: (CheckDepth) -> Unit,
     onAnalyze: () -> Unit,
     onRunLocal: () -> Unit,
@@ -106,7 +107,6 @@ fun CheckScreen(
     onCancelAnalyze: () -> Unit,
     onProModeChange: (Boolean) -> Unit,
     onRefreshServerStatus: () -> Unit,
-    onOpenManual: () -> Unit,
     onConsentAccept: () -> Unit,
     onConsentDecline: () -> Unit,
     onPrivacyConfirm: () -> Unit,
@@ -180,15 +180,73 @@ fun CheckScreen(
             }
         }
 
-        if (!state.serverConfigured) {
-            item {
-                InfoBanner(
-                    title = "Server AI belum diatur",
-                    body = "Kamu tetap bisa memakai lint lokal. Untuk analisis AI, isi URL server di Pengaturan (atau jalankan backend Ktor lokal).",
-                    tone = Tone.WARNING,
-                    icon = Icons.Rounded.Settings,
-                    actionLabel = "Atur server",
-                    onAction = onOpenServerSettings,
+        item {
+            when {
+                !state.serverConfigured ->
+                    InfoBanner(
+                        title = "Mode Lint Lokal",
+                        body = "Belum ada server AI. Hasil dibuat di perangkat, bukan dari AI.",
+                        tone = Tone.NEUTRAL,
+                        icon = Icons.Rounded.Security,
+                        actionLabel = "Atur server",
+                        onAction = onOpenServerSettings,
+                    )
+                state.serverReachable == true ->
+                    InfoBanner(
+                        title = "Mode AI aktif",
+                        body = "Teks yang sudah disensor dikirim ke server AI. Hasil di layar akan berlabel Analisis AI.",
+                        tone = Tone.SUCCESS,
+                        icon = Icons.Rounded.AutoFixHigh,
+                    )
+                state.serverReachable == false ->
+                    InfoBanner(
+                        title = "Server AI tidak terhubung",
+                        body = "Hasil akan memakai lint lokal sampai server bisa dihubungi.",
+                        tone = Tone.WARNING,
+                        icon = Icons.Rounded.Settings,
+                        actionLabel = "Cek ulang",
+                        onAction = onRefreshServerStatus,
+                    )
+                else ->
+                    InfoBanner(
+                        title = "Mengecek server AI…",
+                        body = "Kalau server tidak merespons, app memakai lint lokal.",
+                        tone = Tone.INFO,
+                        icon = Icons.Rounded.Settings,
+                        actionLabel = "Cek ulang",
+                        onAction = onRefreshServerStatus,
+                    )
+            }
+        }
+
+        item {
+            KonteksCard {
+                Text(
+                    "Jenis penggunaan",
+                    color = colors.ink,
+                    fontFamily = PlusJakarta,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Konteks ini membantu AI menilai prompt sesuai kebutuhanmu.",
+                    color = colors.inkMuted,
+                    fontFamily = PlusJakarta,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 7.dp),
+                )
+                SegmentedControl(
+                    options = CheckContext.entries.map { it to it.label },
+                    selected = state.context,
+                    onSelect = onContextChange,
+                )
+                Text(
+                    state.context.description,
+                    color = colors.inkMuted,
+                    fontFamily = PlusJakarta,
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
         }
@@ -516,7 +574,8 @@ fun CheckScreen(
                     when {
                         state.loading -> "Menganalisis…"
                         !state.serverConfigured -> "Cek dengan lint lokal"
-                        else -> "Cek & Perbaiki"
+                        state.serverReachable == false -> "Coba AI lagi"
+                        else -> "Cek dengan AI"
                     },
                 onClick = onAnalyze,
                 icon = Icons.Rounded.Bolt,
@@ -607,31 +666,6 @@ fun CheckScreen(
                         Spacer(Modifier.width(4.dp))
                         Text("Cek cepat dengan lint lokal (offline)", fontSize = 11.sp)
                     }
-                }
-            }
-        }
-
-        item {
-            KonteksCard(onClick = onOpenManual) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Mode Manual",
-                            color = colors.ink,
-                            fontFamily = PlusJakarta,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            "Checklist, stopwatch, dan PDF jejak. Lokal penuh, tanpa server.",
-                            color = colors.inkMuted,
-                            fontFamily = PlusJakarta,
-                            fontSize = 10.5.sp,
-                        )
-                    }
-                    TextBadge(label = "Lokal", tone = Tone.NEUTRAL)
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.inkMuted)
                 }
             }
         }

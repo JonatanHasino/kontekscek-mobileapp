@@ -51,6 +51,25 @@ class OpenAiCompatibleProvider(
             request.brief?.takeIf { it.isNotBlank() }?.let {
                 append("\n<attached_brief>").append(it.escapeTags()).append("</attached_brief>")
             }
+            request.contextPreset?.let { preset ->
+                val hasContent =
+                    !preset.objective.isNullOrBlank() ||
+                        !preset.audience.isNullOrBlank() ||
+                        preset.forbidden.isNotEmpty()
+                if (hasContent) {
+                    append("\n<context_preset>")
+                    preset.objective?.takeIf { it.isNotBlank() }?.let {
+                        append("objective: ").append(it.escapeTags()).append("\n")
+                    }
+                    preset.audience?.takeIf { it.isNotBlank() }?.let {
+                        append("audience: ").append(it.escapeTags()).append("\n")
+                    }
+                    preset.forbidden.takeIf { it.isNotEmpty() }?.let {
+                        append("forbidden: ").append(it.joinToString(", ") { item -> item.escapeTags() }).append("\n")
+                    }
+                    append("</context_preset>")
+                }
+            }
         }
 
         val messages =
