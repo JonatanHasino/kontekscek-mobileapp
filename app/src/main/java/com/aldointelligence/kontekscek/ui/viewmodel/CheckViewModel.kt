@@ -32,6 +32,11 @@ enum class CheckDepth(val label: String) {
     DEEP("Mendalam"),
 }
 
+enum class AnalysisMode(val label: String) {
+    AI("AI Online"),
+    LOCAL("Lint Lokal"),
+}
+
 enum class CheckContext(
     val label: String,
     val description: String,
@@ -79,6 +84,7 @@ data class CheckUiState(
     val brief: String = "",
     val depth: CheckDepth = CheckDepth.FAST,
     val context: CheckContext = CheckContext.KULIAH,
+    val analysisMode: AnalysisMode = AnalysisMode.AI,
     val loading: Boolean = false,
     val stage: String = "",
     val result: AnalysisResult? = null,
@@ -136,6 +142,9 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
                 context =
                     runCatching { CheckContext.valueOf(prefs.contextMode()) }
                         .getOrDefault(CheckContext.KULIAH),
+                analysisMode =
+                    runCatching { AnalysisMode.valueOf(prefs.analysisMode()) }
+                        .getOrDefault(AnalysisMode.AI),
             )
         refreshServerCapabilities()
     }
@@ -176,6 +185,11 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     fun setContext(context: CheckContext) {
         prefs.setContextMode(context.name)
         _state.value = _state.value.copy(context = context)
+    }
+
+    fun setAnalysisMode(mode: AnalysisMode) {
+        prefs.setAnalysisMode(mode.name)
+        _state.value = _state.value.copy(analysisMode = mode, errorMessage = null, errorCode = null)
     }
 
     fun setDepth(depth: CheckDepth) {
@@ -274,6 +288,10 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = state.copy(errorMessage = "Prompt minimal 10 karakter agar bisa dianalisis.")
             return
         }
+        if (state.analysisMode == AnalysisMode.LOCAL) {
+            runLocalLintNow()
+            return
+        }
         if (!state.proActive && (state.depth == CheckDepth.DEEP || state.brief.isNotBlank())) {
             _state.value =
                 state.failAnalysis(
@@ -305,6 +323,10 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startAnalyzeFlow(prompt: String, output: String, brief: String) {
+        if (_state.value.analysisMode == AnalysisMode.LOCAL) {
+            runLocalLintNow()
+            return
+        }
         val state = _state.value
         if (!state.proActive && (state.depth == CheckDepth.DEEP || brief.isNotBlank())) {
             _state.value =
@@ -526,6 +548,8 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
         }
         analyzeJob?.cancel()
         analyzeJob = null
+        prefs.setAnalysisMode(AnalysisMode.LOCAL.name)
+        _state.value = _state.value.copy(analysisMode = AnalysisMode.LOCAL)
         runLocalFallback(
             SanitizedInput(state.prompt, state.output, state.brief),
             "Hasil lint lokal di perangkat.",
@@ -558,6 +582,8 @@ class CheckViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retry() {
+        prefs.setAnalysisMode(AnalysisMode.AI.name)
+        _state.value = _state.value.copy(analysisMode = AnalysisMode.AI)
         val input = lastSanitized
         if (input != null) {
             performAnalyze(input)

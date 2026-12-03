@@ -189,11 +189,12 @@ fun ResultScreen(
                 ) {
                     TextBadge(
                         label =
-                            when (result.confidence) {
-                                com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.LOW -> "Keyakinan AI: rendah"
-                                com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.HIGH -> "Keyakinan AI: tinggi"
-                                else -> "Keyakinan AI: sedang"
-                            },
+                            (if (result.source == AnalysisSource.REMOTE) "Keyakinan AI" else "Keyakinan lint") +
+                                when (result.confidence) {
+                                    com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.LOW -> ": rendah"
+                                    com.aldointelligence.kontekscek.domain.model.AnalysisConfidence.HIGH -> ": tinggi"
+                                    else -> ": sedang"
+                                },
                         tone = Tone.NEUTRAL,
                     )
                     TextBadge(label = "Jenis: $taskTypeLabel", tone = Tone.INFO)
@@ -469,8 +470,8 @@ fun ResultScreen(
                     modifier = Modifier.weight(1f),
                 )
                 SecondaryButton(
-                    text = "Lint lokal",
-                    onClick = onRunLocal,
+                    text = if (result.source == AnalysisSource.REMOTE) "Coba Lint Lokal" else "Coba AI Lagi",
+                    onClick = if (result.source == AnalysisSource.REMOTE) onRunLocal else onRetry,
                     modifier = Modifier.weight(1f),
                 )
             }

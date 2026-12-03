@@ -79,6 +79,7 @@ import com.aldointelligence.kontekscek.ui.theme.Dimens
 import com.aldointelligence.kontekscek.ui.theme.IbmPlexMono
 import com.aldointelligence.kontekscek.ui.theme.LocalKonteksColors
 import com.aldointelligence.kontekscek.ui.theme.PlusJakarta
+import com.aldointelligence.kontekscek.ui.viewmodel.AnalysisMode
 import com.aldointelligence.kontekscek.ui.viewmodel.CheckContext
 import com.aldointelligence.kontekscek.ui.viewmodel.CheckDepth
 import com.aldointelligence.kontekscek.ui.viewmodel.CheckPrivacyPreview
@@ -98,6 +99,7 @@ fun CheckScreen(
     onClearPrompt: () -> Unit,
     onClearOutput: () -> Unit,
     onSaveTextChange: (Boolean) -> Unit,
+    onAnalysisModeChange: (AnalysisMode) -> Unit,
     onContextChange: (CheckContext) -> Unit,
     onDepthChange: (CheckDepth) -> Unit,
     onAnalyze: () -> Unit,
@@ -181,7 +183,42 @@ fun CheckScreen(
         }
 
         item {
+            KonteksCard {
+                Text(
+                    "Mode analisis",
+                    color = colors.ink,
+                    fontFamily = PlusJakarta,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    if (state.analysisMode == AnalysisMode.AI) {
+                        "Teks disensor lalu dikirim ke server AI."
+                    } else {
+                        "Diproses di perangkat, tanpa server dan tanpa internet."
+                    },
+                    color = colors.inkMuted,
+                    fontFamily = PlusJakarta,
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 7.dp),
+                )
+                SegmentedControl(
+                    options = AnalysisMode.entries.map { it to it.label },
+                    selected = state.analysisMode,
+                    onSelect = onAnalysisModeChange,
+                )
+            }
+        }
+
+        item {
             when {
+                state.analysisMode == AnalysisMode.LOCAL ->
+                    InfoBanner(
+                        title = "Mode Lint Lokal",
+                        body = "Hasil dibuat di perangkat dengan aturan lokal, bukan AI.",
+                        tone = Tone.NEUTRAL,
+                        icon = Icons.Rounded.Security,
+                    )
                 !state.serverConfigured ->
                     InfoBanner(
                         title = "Mode Lint Lokal",
@@ -409,14 +446,15 @@ fun CheckScreen(
             }
         }
 
-        item {
-            KonteksCard(contentPadding = PaddingValues(0.dp)) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (state.proActive) {
+        if (state.analysisMode == AnalysisMode.AI) {
+            item {
+                KonteksCard(contentPadding = PaddingValues(0.dp)) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (state.proActive) {
                                     onToggleBrief()
                                 } else {
                                     showBriefInfo = true
@@ -484,6 +522,7 @@ fun CheckScreen(
                 }
             }
         }
+        }
 
         item {
             KonteksCard(contentPadding = PaddingValues(0.dp)) {
@@ -496,10 +535,11 @@ fun CheckScreen(
             }
         }
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Kedalaman analisis",
+        if (state.analysisMode == AnalysisMode.AI) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Kedalaman analisis",
                     color = colors.inkSecondary,
                     fontFamily = PlusJakarta,
                     fontSize = 12.sp,
@@ -567,12 +607,14 @@ fun CheckScreen(
                 )
             }
         }
+        }
 
         item {
             PrimaryButton(
                 text =
                     when {
                         state.loading -> "Menganalisis…"
+                        state.analysisMode == AnalysisMode.LOCAL -> "Cek dengan Lint Lokal"
                         !state.serverConfigured -> "Cek dengan lint lokal"
                         state.serverReachable == false -> "Coba AI lagi"
                         else -> "Cek dengan AI"

@@ -254,6 +254,7 @@ private fun KonteksCekRoot(
                             onClearPrompt = checkVm::clearPrompt,
                             onClearOutput = checkVm::clearOutput,
                             onSaveTextChange = checkVm::setSaveTextHistory,
+                            onAnalysisModeChange = checkVm::setAnalysisMode,
                             onContextChange = checkVm::setContext,
                             onDepthChange = checkVm::setDepth,
                             onAnalyze = checkVm::requestAnalyze,

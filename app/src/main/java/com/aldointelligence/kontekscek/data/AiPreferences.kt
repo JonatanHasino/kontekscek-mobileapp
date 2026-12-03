@@ -39,6 +39,12 @@ class AiPreferences(context: Context) {
         preferences.edit().putString(KEY_CONTEXT_MODE, value).apply()
     }
 
+    fun analysisMode(): String = preferences.getString(KEY_ANALYSIS_MODE, "AI").orEmpty()
+
+    fun setAnalysisMode(value: String) {
+        preferences.edit().putString(KEY_ANALYSIS_MODE, value).apply()
+    }
+
     fun proModeEnabled(): Boolean = preferences.getBoolean(KEY_PRO_MODE, true)
 
     fun setProModeEnabled(value: Boolean) {
@@ -117,6 +123,7 @@ class AiPreferences(context: Context) {
         const val KEY_CONSENT = "ai_consent_v1"
         const val KEY_PRO_MODE = "ai_pro_mode"
         const val KEY_CONTEXT_MODE = "ai_context_mode"
+        const val KEY_ANALYSIS_MODE = "ai_analysis_mode"
         const val KEY_SERVER_URL = "ai_server_url"
         const val KEY_SAVE_TEXT = "ai_save_text"
         const val KEY_DRAFT_PROMPT = "ai_draft_prompt"
